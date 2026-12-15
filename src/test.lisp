@@ -92,8 +92,7 @@ Use if you want to set another port. The default is `*clack-test-port*`.")
          (*clack-test-access-port* (if *random-port*
                                        *clack-test-port*
                                        *clack-test-access-port*))
-         (threads #+thread-support (bt2:all-threads)
-                  #-thread-support '()))
+         (threads '()))
     (loop repeat 5
           until (port-available-p *clack-test-port*)
           do (sleep 0.1)
@@ -110,6 +109,12 @@ Use if you want to set another port. The default is `*clack-test-port*`.")
           (dex:*use-connection-pool* nil))
       (loop until (server-running-p *clack-test-port*)
             do (sleep 0.1))
+      ;; Take the snapshot only after the server accepts connections. A server
+      ;; opens its port before it creates all of its threads, so a snapshot
+      ;; taken earlier is missing the threads of a server that an enclosing
+      ;; `testing-app' started a moment before.
+      (setf threads #+thread-support (bt2:all-threads)
+                    #-thread-support '())
 
       (multiple-value-prog1
           (unwind-protect (funcall client)
