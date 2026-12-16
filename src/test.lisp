@@ -85,6 +85,45 @@ Use if you want to set another port. The default is `*clack-test-port*`.")
           *use-https*
           port path))
 
+(defun wait-for-threads-to-settle ()
+  "Wait until no new thread appears for a short while. A server opens its port
+before it creates all of its threads, so a thread set read right after the port
+opens can miss some of them."
+  #+thread-support
+  (let ((seen (bt2:all-threads)))
+    (loop repeat 20
+          do (sleep 0.1)
+             (let ((now (bt2:all-threads)))
+               (when (and (subsetp now seen) (subsetp seen now))
+                 (return))
+               (setf seen now)))))
+
+(defun terminate-threads-started-since (threads &optional server-thread)
+  "Destroy every live thread that is not in THREADS. Return true when none is left.
+End SERVER-THREAD first and wait for it: it waits for the threads that it
+started, and it fails when they die under it."
+  #+thread-support
+  (when (and server-thread (bt2:threadp server-thread))
+    (loop repeat 20
+          while (bt2:thread-alive-p server-thread)
+          do (ignore-errors (bt2:destroy-thread server-thread))
+             (sleep 0.1)))
+  #+thread-support
+  (loop repeat 20
+        do (let ((new (remove-if-not
+                       (lambda (thread)
+                         (and (not (find thread threads))
+                              (bt2:thread-alive-p thread)
+                              (not (eq thread (bt2:current-thread)))))
+                       (bt2:all-threads))))
+             (when (null new)
+               (return t))
+             (dolist (thread new)
+               (ignore-errors (bt2:destroy-thread thread)))
+             (sleep 0.1))
+        finally (return nil))
+  #-thread-support t)
+
 (defun %testing-app (app client)
   (let* ((*clack-test-port* (if *random-port*
                                 (random-port)
@@ -110,18 +149,18 @@ Use if you want to set another port. The default is `*clack-test-port*`.")
           (dex:*use-connection-pool* nil))
       (loop until (server-running-p *clack-test-port*)
             do (sleep 0.1))
+      ;; The port can open before the listener thread exists, and a nested
+      ;; `testing-app' would then miss the listener and destroy it.
+      (wait-for-threads-to-settle)
 
       (multiple-value-prog1
           (unwind-protect (funcall client)
-            (stop acceptor)
-            ;; Ensure all threads are finished for preventing from leaking
-            #+thread-support
-            (dolist (thread (bt2:all-threads))
-              (when (and (not (find thread threads))
-                         (bt2:thread-alive-p thread))
-                (bt2:destroy-thread thread))))
+            (ignore-errors (stop acceptor))
+            (terminate-threads-started-since
+             threads (clack.handler::handler-acceptor acceptor)))
 
-        (loop while (server-running-p *clack-test-port*)
+        (loop repeat 100
+              while (server-running-p *clack-test-port*)
               do (sleep 0.1))))))
 
 (defmacro testing-app (desc app &body body)
