@@ -149,12 +149,8 @@ started, and it fails when they die under it."
           (dex:*use-connection-pool* nil))
       (loop until (server-running-p *clack-test-port*)
             do (sleep 0.1))
-      ;; `server-running-p' only shows that the port is open. A server can
-      ;; open its port before it creates its listener thread (Hunchentoot
-      ;; does). A nested `testing-app' in the body reads its thread list at
-      ;; its start; if the listener of this server is not in that list yet,
-      ;; the inner cleanup destroys it, and this server's cleanup fails with
-      ;; JOIN-THREAD-ERROR. Wait until no new thread appears.
+      ;; The port can open before the listener thread exists, and a nested
+      ;; `testing-app' would then miss the listener and destroy it.
       (wait-for-threads-to-settle)
 
       (multiple-value-prog1
