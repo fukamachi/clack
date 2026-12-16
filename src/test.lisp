@@ -155,8 +155,6 @@ started, and it fails when they die under it."
 
       (multiple-value-prog1
           (unwind-protect (funcall client)
-            ;; Stopping may fail or not finish. End the threads of this server
-            ;; either way, so that none is left to leak.
             (ignore-errors (stop acceptor))
             (terminate-threads-started-since
              threads (clack.handler::handler-acceptor acceptor)))
