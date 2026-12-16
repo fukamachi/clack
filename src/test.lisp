@@ -131,8 +131,6 @@ started, and it fails when they die under it."
          (*clack-test-access-port* (if *random-port*
                                        *clack-test-port*
                                        *clack-test-access-port*))
-         ;; Snapshot before the server starts: every thread that appears after
-         ;; this belongs to this test server (or to the client).
          (threads #+thread-support (bt2:all-threads)
                   #-thread-support '()))
     (loop repeat 5
@@ -151,8 +149,12 @@ started, and it fails when they die under it."
           (dex:*use-connection-pool* nil))
       (loop until (server-running-p *clack-test-port*)
             do (sleep 0.1))
-      ;; Let the server finish creating its threads, so that a nested
-      ;; `testing-app' sees them as already running and leaves them alone.
+      ;; `server-running-p' only shows that the port is open. A server can
+      ;; open its port before it creates its listener thread (Hunchentoot
+      ;; does). A nested `testing-app' in the body reads its thread list at
+      ;; its start; if the listener of this server is not in that list yet,
+      ;; the inner cleanup destroys it, and this server's cleanup fails with
+      ;; JOIN-THREAD-ERROR. Wait until no new thread appears.
       (wait-for-threads-to-settle)
 
       (multiple-value-prog1
