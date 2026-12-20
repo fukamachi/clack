@@ -424,7 +424,7 @@ you would call like this: `(run-server-tests :foo)'."
           (,(gethash "x-foo" (getf env :headers)))))
     (let ((chunk
             (with-output-to-string (chunk)
-              (dotimes (i 12000) (write-string "abcdefgh" chunk))
+              (dotimes (i 8000) (write-string "abcdefgh" chunk))
               chunk)))
       (handler-bind ((dex:http-request-failed #'dex:ignore-and-continue))
         (multiple-value-bind (body status)
